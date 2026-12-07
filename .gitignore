@@ -1,0 +1,18 @@
+# 编译产物
+target/
+
+# IDEA 配置（每个人本地不同，不该提交）
+.idea/
+*.iml
+
+# Python 测试脚本缓存
+__pycache__/
+*.pyc
+
+# 日志和临时文件
+*.log
+user_token.txt
+
+# 系统文件
+.DS_Store
+Thumbs.db
