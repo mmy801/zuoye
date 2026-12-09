@@ -14,7 +14,7 @@
 ├── api.http                     ← 17 条现成的测试请求，点一下就能发
 ├── pom.xml                      ← Maven 依赖（Spring Boot 3.2.5 + MyBatis + JWT + BCrypt）
 ├── sql/auth.sql                 ← 建库建表 + 演示账号，执行一次即可
-├── frontend/request.js          ← 前端 axios 封装：令牌怎么带上、401 怎么兜底
+├── frontend/request.js          ← 前端 axios 封装：令牌怎么带上、400 怎么兜底
 └── src/main/
     ├── java/com/shiguang/takeout/
     │   ├── AuthApplication.java          启动类
@@ -239,7 +239,7 @@ user-secret:  shiguang-takeout-user-secret-key-2026-please-change-me
 
 `AdminTokenInterceptor` 只认 `admin-secret` 签的，`UserTokenInterceptor` 只认 `user-secret` 签的。
 
-**动手验证**：拿用户端令牌去调 `/admin/info`（`api.http` 第 7 条），返回 401。反过来也一样（第 17 条）。
+**动手验证**：拿用户端令牌去调 `/admin/info`（`api.http` 第 7 条），返回 400。反过来也一样（第 17 条）。
 
 这个隔离靠的是密码学，不是「判断一下 type 字段」—— 后者只要有人能改载荷就能绕过。
 
@@ -319,24 +319,24 @@ UNIQUE KEY uk_user_phone (phone)
 
 - `JwtUtil.createUserToken()` 给令牌加 `jti`（唯一编号）；
 - 新增 `common/TokenBlacklist.java`，退出时把 `jti` 连同令牌的过期时间放进黑名单；
-- `UserTokenInterceptor` 验签通过后再查黑名单，命中就返回 401；
+- `UserTokenInterceptor` 验签通过后再查黑名单，命中就返回 400；
 - 过期条目惰性清理，黑名单不会无限膨胀。
 
 教学环境用内存 `ConcurrentHashMap`；生产环境必须换成 Redis（应用重启不丢、多实例共享）。
 
-**验证**：登录拿 token → 带 token 访问 `/user/info` 成功 → `POST /user/logout` → 再用同一个 token 访问 `/user/info` 返回 401。
+**验证**：登录拿 token → 带 token 访问 `/user/info` 成功 → `POST /user/logout` → 再用同一个 token 访问 `/user/info` 返回 400。
 
 ### 练习 4：让改密码后旧令牌立即失效 ✅ 已完成
 采用 `token_version` 方案：
 
 - `employee` 表加 `token_version INT NOT NULL DEFAULT 0`（`sql/auth.sql` 已同步，现有库用 `ALTER TABLE` 加上）；
 - 登录签发令牌时把当前版本写进 JWT 载荷的 `ver` 字段；
-- `AdminTokenInterceptor` 验签通过后查库比对 `ver`，不一致就是改密码前的旧令牌 → 401；
+- `AdminTokenInterceptor` 验签通过后查库比对 `ver`，不一致就是改密码前的旧令牌 → 400；
 - `EmployeeService.changePassword()` 成功后把数据库版本 +1。
 
 代价是每个管理端请求多一次查库；生产环境可改用缓存或「最后修改密码时间」。
 
-**验证**：登录 → `/admin/info` 成功 → `PUT /admin/password` 改密码 → 旧令牌访问 `/admin/info` 返回 401 → 用新密码登录拿到新令牌 → `/admin/info` 又成功。
+**验证**：登录 → `/admin/info` 成功 → `PUT /admin/password` 改密码 → 旧令牌访问 `/admin/info` 返回 400 → 用新密码登录拿到新令牌 → `/admin/info` 又成功。
 
 ### 练习 5：制造一次 ThreadLocal 泄漏
 把 `afterCompletion` 里的 `BaseContext.clear()` 注释掉，然后用两个不同账号快速交替请求 `/admin/info`，观察会不会拿到别人的信息。
@@ -404,9 +404,9 @@ JWT 密钥太短了。HS256 要求至少 32 字节，把 `application.yml` 里�
 | `controller/UserAuthController.java` | `/user/sendCode` 响应不再返回验证码；新增 `/user/logout` |
 | `common/TokenBlacklist.java` | 练习 3 新增：令牌黑名单（jti + 过期时间） |
 | `common/JwtUtil.java` | 用户令牌加 `jti`，管理令牌加 `ver` |
-| `interceptor/UserTokenInterceptor.java` | 验签后查黑名单，退出令牌立即 401 |
+| `interceptor/UserTokenInterceptor.java` | 验签后查黑名单，退出令牌立即 400 |
 | `service/EmployeeService.java` | 5 分钟滑动窗口失败计数、锁定提示、成功清零；改密码递增版本号 |
-| `interceptor/AdminTokenInterceptor.java` | 验签后查库比对 `ver`，旧令牌 401 |
+| `interceptor/AdminTokenInterceptor.java` | 验签后查库比对 `ver`，旧令牌 400 |
 | `entity/Employee.java` | 新增 `tokenVersion` 字段 |
 | `resources/mapper/EmployeeMapper.xml` | update 支持写 `token_version` |
 | `sql/auth.sql` | employee 表新增 `token_version` 字段 |
@@ -417,12 +417,12 @@ JWT 密钥太短了。HS256 要求至少 32 字节，把 `application.yml` 里�
 **验证顺序**
 
 1. 启动服务，看到 `auth-demo started successfully` 即成功，端口 8090。
-2. `POST /user/sendCode?phone=13800001111` → 响应 `code=1`，但 `data` 里没有验证码。
+2. `POST /user/sendCode?phone=13800001111` → 响应 `code=200`，但 `data` 里没有验证码。
 3. 在运行日志找到 `【模拟短信】...验证码为 XXXXXX`，用它请求 `/user/login` → 首次 `isNewUser=true`，第二次用同一个码会提示验证码不正确（一次性）。
 4. 对 `/admin/login` 连发 5 次错误密码：前 5 次返回「账号或密码错误」；第 6 次即使密码正确也返回「登录失败次数过多，账号已锁定，请 N 秒后再试」。
 5. 等 5 分钟窗口过去（或重启服务清空内存计数），正确密码即可登录；成功登录后失败计数清零。
 
-6. 练习 3：带用户令牌调 `POST /user/logout` → 再用同一令牌访问 `/user/info` 返回 401。
-7. 练习 4：管理端登录 → `PUT /admin/password` 改密码 → 旧令牌访问 `/admin/info` 返回 401 → 用新密码登录 → 新令牌可用。
+6. 练习 3：带用户令牌调 `POST /user/logout` → 再用同一令牌访问 `/user/info` 返回 400。
+7. 练习 4：管理端登录 → `PUT /admin/password` 改密码 → 旧令牌访问 `/admin/info` 返回 400 → 用新密码登录 → 新令牌可用。
 
 > 注意：练习 1 / 2 / 3 的验证码、失败计数、令牌黑名单都保存在 JVM 内存里，重启服务会清空；真实项目应改用 Redis，才能支持多实例部署。练习 4 的 `token_version` 存在数据库，重启仍然有效。

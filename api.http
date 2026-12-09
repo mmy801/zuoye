@@ -31,7 +31,7 @@ Content-Type: application/json
 
 
 ### 2. 管理端登录 —— 密码错误
-# 期望：code=0，msg=账号或密码错误
+# 期望：code=4001，msg=账号或密码错误
 POST {{host}}/admin/login
 Content-Type: application/json
 
@@ -42,7 +42,7 @@ Content-Type: application/json
 
 
 ### 3. 管理端登录 —— 账号不存在
-# 期望：code=0，msg 同样是「账号或密码错误」
+# 期望：code=4001，msg 同样是「账号或密码错误」
 # ★ 对比第 2 条：两条错误信息一模一样，这就是防「账号枚举」
 POST {{host}}/admin/login
 Content-Type: application/json
@@ -54,7 +54,7 @@ Content-Type: application/json
 
 
 ### 4. 管理端登录 —— 账号被停用
-# 期望：code=0，msg=该账号已被禁用，请联系管理员
+# 期望：code=4001，msg=该账号已被禁用，请联系管理员
 # 说明：密码是对的，但 status=0，卡在第三道关卡
 POST {{host}}/admin/login
 Content-Type: application/json
@@ -66,26 +66,26 @@ Content-Type: application/json
 
 
 ### 5. 查当前登录人 —— 带令牌
-# 期望：code=1，返回 admin 的信息
+# 期望：code=200，返回 admin 的信息
 GET {{host}}/admin/info
 token: {{adminToken}}
 
 
 ### 6. 查当前登录人 —— 不带令牌
-# 期望：code=401，msg=登录已失效，请重新登录
+# 期望：code=400，msg=登录已失效，请重新登录
 # ★ 注意：HTTP 状态码是 200，401 在响应体的 code 字段里
 GET {{host}}/admin/info
 
 
 ### 7. 查当前登录人 —— 用用户端令牌冒充管理端
-# 期望：code=401
+# 期望：code=400
 # ★ 这就是双密钥隔离：签名用的是 user-secret，管理端用 admin-secret 验，必然失败
 GET {{host}}/admin/info
 token: {{userToken}}
 
 
 ### 8. 新增管理端账号（管理端的「注册」）
-# 期望：code=1，账号创建成功
+# 期望：code=200，账号创建成功
 POST {{host}}/admin/employee
 Content-Type: application/json
 token: {{adminToken}}
@@ -100,7 +100,7 @@ token: {{adminToken}}
 
 
 ### 9. 再新增一次同名账号
-# 期望：code=0，msg=账号已存在，请更换
+# 期望：code=4001，msg=账号已存在，请更换
 # ★ 这次是应用层 countByUsername 拦住的
 POST {{host}}/admin/employee
 Content-Type: application/json
@@ -115,7 +115,7 @@ token: {{adminToken}}
 
 
 ### 10. 修改密码 —— 原密码错误
-# 期望：code=0，msg=原密码不正确
+# 期望：code=4001，msg=原密码不正确
 PUT {{host}}/admin/password
 Content-Type: application/json
 token: {{adminToken}}
@@ -127,18 +127,18 @@ token: {{adminToken}}
 
 
 ### 11. 用户端发验证码（练习 1：验证码不再返回给前端）
-# 期望：code=1，msg=验证码已发送；随机验证码打印在服务端控制台
+# 期望：code=200，msg=验证码已发送；随机验证码打印在服务端控制台
 # 去运行日志里找到「【模拟短信】手机号 13800001111 的验证码为 XXXXXX」
 POST {{host}}/user/sendCode?phone=13800001111
 
 
 ### 12. 用户端发验证码 —— 手机号格式错误
-# 期望：code=0，msg=手机号格式不正确
+# 期望：code=4001，msg=手机号格式不正确
 POST {{host}}/user/sendCode?phone=12345
 
 
 ### 13. 用户端登录 —— 第一次（自动注册）
-# 期望：code=1，msg=欢迎新用户，已自动注册，isNewUser=true
+# 期望：code=200，msg=欢迎新用户，已自动注册，isNewUser=true
 POST {{host}}/user/login
 Content-Type: application/json
 
@@ -149,7 +149,7 @@ Content-Type: application/json
 
 
 ### 14. 用户端登录 —— 第二次（同一个手机号）
-# 期望：code=1，msg=登录成功，isNewUser=false
+# 期望：code=200，msg=登录成功，isNewUser=false
 # ★ 对比第 13 条：同一个接口，第一次是注册，第二次是登录
 POST {{host}}/user/login
 Content-Type: application/json
@@ -161,7 +161,7 @@ Content-Type: application/json
 
 
 ### 15. 用户端登录 —— 验证码错误
-# 期望：code=0，msg=验证码不正确
+# 期望：code=4001，msg=验证码不正确
 POST {{host}}/user/login
 Content-Type: application/json
 
@@ -172,13 +172,13 @@ Content-Type: application/json
 
 
 ### 16. 查当前用户 —— 带用户令牌
-# 期望：code=1，返回手机号和昵称
+# 期望：code=200，返回手机号和昵称
 GET {{host}}/user/info
 token: {{userToken}}
 
 
 ### 17. 查当前用户 —— 用管理端令牌冒充用户端
-# 期望：code=401
+# 期望：code=400
 GET {{host}}/user/info
 token: {{adminToken}}
 
@@ -250,17 +250,17 @@ Content-Type: application/json
 
 
 ### 25. 【练习 3】用户端退出登录（需带用户令牌）
-# 期望：code=1，msg=已退出登录，该令牌立即失效
+# 期望：code=200，msg=已退出登录，该令牌立即失效
 POST {{host}}/user/logout
 token: {{userToken}}
 
 ### 26. 【练习 3】退出后用旧令牌访问 /user/info
-# 期望：code=401，登录已失效，请重新登录
+# 期望：code=400，登录已失效，请重新登录
 GET {{host}}/user/info
 token: {{userToken}}
 
 ### 27. 【练习 4】改密码（需带管理端令牌）
-# 期望：code=1，密码修改成功；数据库 token_version +1
+# 期望：code=200，密码修改成功；数据库 token_version +1
 PUT {{host}}/admin/password
 Content-Type: application/json
 token: {{adminToken}}
@@ -271,12 +271,12 @@ token: {{adminToken}}
 }
 
 ### 28. 【练习 4】改密码后用旧管理令牌访问 /admin/info
-# 期望：code=401，登录已失效（旧令牌 ver 与数据库不一致）
+# 期望：code=400，登录已失效（旧令牌 ver 与数据库不一致）
 GET {{host}}/admin/info
 token: {{adminToken}}
 
 ### 29. 【练习 4】用新密码重新登录
-# 期望：code=1，拿到新令牌；把返回值里的 token 更新到顶部 @adminToken
+# 期望：code=200，拿到新令牌；把返回值里的 token 更新到顶部 @adminToken
 POST {{host}}/admin/login
 Content-Type: application/json
 

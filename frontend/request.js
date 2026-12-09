@@ -5,7 +5,7 @@ import { ElMessage } from 'element-plus'
  * axios 封装 —— 前端在认证里承担三个职责
  *
  *   1. 请求前：把令牌塞进请求头
- *   2. 响应后：统一识别 401，清理并跳登录页
+ *   2. 响应后：统一识别 400，清理并跳登录页
  *   3. 路由层：进页面前检查有没有令牌（见 README 里的路由守卫片段）
  *
  * 这个文件是主项目 frontend/src/api/request.js 的原样拷贝，
@@ -41,14 +41,14 @@ request.interceptors.response.use(
   (response) => {
     const res = response.data
 
-    // code = 1 成功，把 data 直接交给业务代码
-    if (res.code === 1) {
+    // code = 200 成功，把 data 直接交给业务代码
+    if (res.code === 200) {
       return res
     }
 
-    // code = 401 登录失效：清令牌 + 跳登录页
+    // code = 400 登录失效：清令牌 + 跳登录页
     // 注意这里是「统一兜底」—— 几十个页面都不用各写一遍过期处理
-    if (res.code === 401) {
+    if (res.code === 400) {
       const isUser = window.location.pathname.startsWith('/u')
       if (isUser) {
         localStorage.removeItem('user_token')
@@ -67,7 +67,7 @@ request.interceptors.response.use(
       return Promise.reject(new Error('登录已失效'))
     }
 
-    // code = 0 业务失败：弹出后端给的提示语
+    // code = 4001 业务失败：弹出后端给的提示语
     ElMessage.error(res.msg || '操作失败')
     return Promise.reject(new Error(res.msg || '操作失败'))
   },

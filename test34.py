@@ -49,7 +49,7 @@ print('找到【模拟短信】...验证码为 XXXXXX 那一行。')
 code = input('请输入看到的 6 位验证码: ').strip()
 
 login = call('POST', '/user/login', {'phone': phone, 'code': code})
-if show('1. 用户登录', login) != 1:
+if show('1. 用户登录', login) != 200:
     print('登录失败，请检查验证码。')
     sys.exit(1)
 utoken = login['data']['token']
@@ -57,8 +57,8 @@ utoken = login['data']['token']
 show('2. 退出前访问 /user/info', call('GET', '/user/info', token=utoken))
 show('3. 调用 /user/logout', call('POST', '/user/logout', token=utoken))
 r = call('GET', '/user/info', token=utoken)
-show('4. 退出后用旧令牌访问 /user/info (期望401)', r)
-print('   >>> 练习3 %s' % ('验证通过！' if r.get('code') == 401 else '验证失败'))
+show('4. 退出后用旧令牌访问 /user/info (期望400)', r)
+print('   >>> 练习3 %s' % ('验证通过！' if r.get('code') == 400 else '验证失败'))
 
 print()
 print('=' * 60)
@@ -66,7 +66,7 @@ print('练习 4：改密码后旧令牌失效（用 manager 账号，不动 admi
 print('=' * 60)
 
 login = call('POST', '/admin/login', {'username': 'manager', 'password': '123456'})
-if show('1. manager 登录', login) != 1:
+if show('1. manager 登录', login) != 200:
     print('manager 登录失败，退出。')
     sys.exit(1)
 atoken = login['data']['token']
@@ -75,12 +75,12 @@ show('2. 改密前访问 /admin/info', call('GET', '/admin/info', token=atoken))
 show('3. 修改密码 123456 -> 654321',
      call('PUT', '/admin/password', {'oldPassword': '123456', 'newPassword': '654321'}, token=atoken))
 r = call('GET', '/admin/info', token=atoken)
-show('4. 改密后用旧令牌访问 /admin/info (期望401)', r)
-print('   >>> 练习4 旧令牌失效 %s' % ('验证通过！' if r.get('code') == 401 else '验证失败'))
+show('4. 改密后用旧令牌访问 /admin/info (期望400)', r)
+print('   >>> 练习4 旧令牌失效 %s' % ('验证通过！' if r.get('code') == 400 else '验证失败'))
 
 newlogin = call('POST', '/admin/login', {'username': 'manager', 'password': '654321'})
 show('5. 用新密码 654321 登录', newlogin)
-if newlogin.get('code') == 1:
+if newlogin.get('code') == 200:
     show('6. 用新令牌访问 /admin/info',
          call('GET', '/admin/info', token=newlogin['data']['token']))
     show('7. 还原 manager 密码为 123456',

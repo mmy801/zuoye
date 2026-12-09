@@ -76,6 +76,6 @@ public class UserTokenInterceptor implements HandlerInterceptor {
         response.setStatus(200);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.getWriter().write(objectMapper.writeValueAsString(Result.error(401, "登录已失效，请重新登录")));
+        response.getWriter().write(objectMapper.writeValueAsString(Result.error(400, "登录已失效，请重新登录")));
     }
 }
