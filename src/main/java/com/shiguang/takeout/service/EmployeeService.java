@@ -8,18 +8,21 @@ import com.shiguang.takeout.entity.Employee;
 import com.shiguang.takeout.mapper.EmployeeMapper;
 import com.shiguang.takeout.vo.AdminLoginVO;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 /**
  * 管理端账号业务：登录、新增账号、改密码
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class EmployeeService {
@@ -131,6 +134,19 @@ public class EmployeeService {
     }
 
     /**
+     * 多条件查询员工：姓名（模糊）+ 状态（精确），四种组合都支持。
+     * 姓名传空串当没传处理；返回前抹掉 password，防止哈希泄露。
+     */
+    public List<Employee> queryByNameAndStatus(String name, Integer status) {
+        String keyword = StringUtils.hasText(name) ? name.trim() : null;
+        List<Employee> list = employeeMapper.queryByNameAndStatus(keyword, status);
+        for (Employee e : list) {
+            e.setPassword(null);
+        }
+        return list;
+    }
+
+    /**
      * 新增账号（管理端的「注册」）
      *
      * 三个关键动作：
@@ -159,6 +175,53 @@ public class EmployeeService {
         employee.setStatus(employee.getStatus() == null ? 1 : employee.getStatus());
 
         employeeMapper.insert(employee);
+    }
+
+    /**
+     * 一键封号
+     *
+     * 做两件事：
+     *   1. status = 0 —— 账号被禁用，之后登录会卡在「该账号已被禁用」这一关
+     *   2. token_version + 1 —— 这个账号之前已经签发的 JWT 里的 ver 就对不上了，
+     *      AdminTokenInterceptor 下一请求就会返回 400，不用等 7 天自然过期
+     *
+     * 三道保护，防止把系统锁死：
+     *   - 不能封当前登录的自己
+     *   - 不能封 ADMIN 超级管理员（否则最后没人能解封）
+     *   - 已经封过的账号不重复操作
+     *
+     * 注意：直接复用 EmployeeMapper.xml 里已有的 <update id="update">，
+     * 它支持动态更新 status 和 token_version，不需要新写 SQL。
+     *
+     * @param operatorId 当前操作人（从 BaseContext 取，不信任前端）
+     * @param targetId   要封禁的账号 id
+     */
+    public void ban(Long operatorId, Long targetId) {
+        if (targetId == null || targetId <= 0) {
+            throw new BusinessException("账号 id 不正确");
+        }
+        if (targetId.equals(operatorId)) {
+            throw new BusinessException("不能封禁当前登录的账号");
+        }
+
+        Employee target = employeeMapper.getById(targetId);
+        if (target == null) {
+            throw new BusinessException("账号不存在");
+        }
+        if ("ADMIN".equals(target.getRole())) {
+            throw new BusinessException("超级管理员账号不可封禁");
+        }
+        if (target.getStatus() != null && target.getStatus() == 0) {
+            throw new BusinessException("该账号已处于封禁状态");
+        }
+
+        int version = target.getTokenVersion() == null ? 0 : target.getTokenVersion();
+        Employee update = new Employee();
+        update.setId(targetId);
+        update.setStatus(0);
+        update.setTokenVersion(version + 1);
+        employeeMapper.update(update);
+        log.info("管理员 {} 封禁了账号 {}（{}）", operatorId, targetId, target.getUsername());
     }
 
     /**

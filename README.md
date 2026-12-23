@@ -426,3 +426,42 @@ JWT 密钥太短了。HS256 要求至少 32 字节，把 `application.yml` 里�
 7. 练习 4：管理端登录 → `PUT /admin/password` 改密码 → 旧令牌访问 `/admin/info` 返回 400 → 用新密码登录 → 新令牌可用。
 
 > 注意：练习 1 / 2 / 3 的验证码、失败计数、令牌黑名单都保存在 JVM 内存里，重启服务会清空；真实项目应改用 Redis，才能支持多实例部署。练习 4 的 `token_version` 存在数据库，重启仍然有效。
+
+---
+
+## 十、一键封号接口
+
+**接口：`PUT /admin/employee/{id}/ban`**（需带管理端令牌，且操作人不能是被封账号本人）
+
+```http
+PUT http://localhost:8090/admin/employee/2/ban
+token: <管理员令牌>
+```
+
+### 做了什么
+
+管理员在 `GET /admin/employees` 里查到目标账号 id 后，一条请求即可封号。Service 层做三件事：
+
+1. **校验**：id 合法、不能封自己、不能封 `ADMIN` 超级管理员、账号存在、未重复封禁。
+2. **禁用账号**：`status = 0`，之后该账号登录会卡在「该账号已被禁用，请联系管理员」。
+3. **踢下线**：`token_version + 1`，`AdminTokenInterceptor` 每次请求都会比对 JWT 里的 `ver` 与数据库版本，不一致直接返回 `code=400`，所以该账号**已经签发、还没过期的旧令牌也会立即失效**，不必等 7 天。
+
+### 改动清单（复用为主）
+
+| 文件 | 改动 |
+|---|---|
+| `controller/EmployeeController.java` | 新增 `@PutMapping("/employee/{id}/ban")`，从 `BaseContext` 取当前操作人 id |
+| `service/EmployeeService.java` | 新增 `ban(operatorId, targetId)`，含保护校验 + 更新 `status` 与 `token_version` |
+| `mapper/EmployeeMapper.java` / `resources/mapper/EmployeeMapper.xml` | **无需改动**，直接复用已有的 `<update id="update">`（支持动态更新 status 和 token_version） |
+| `sql/auth.sql` | **无需改动**，表结构已有 `status` 和 `token_version` |
+| `api.http` | 追加第 30~35 条封号及验证请求 |
+
+### 验证步骤
+
+1. 用 `manager / 123456` 登录，记下它的令牌（填到 `api.http` 顶部的 `@managerToken`）。
+2. 用 `admin / 123456` 登录，作为 `@adminToken` 执行 `PUT /admin/employee/2/ban`。
+3. 用 `@managerToken` 访问 `GET /admin/info` → `code=400`，旧令牌立即失效。
+4. 用 `manager / 123456` 重新登录 → `code=4001`，「该账号已被禁用，请联系管理员」。
+5. 用 `admin` 封自己（id=1）→ `code=4001`，「不能封禁当前登录的账号」；重复封 id=2 → 「该账号已处于封禁状态」。（若存在多个 ADMIN，操作人去封另一个 ADMIN 才会命中「超级管理员账号不可封禁」。）
+
+> 想解封做下一轮测试：执行 SQL `update employee set status = 1 where id = 2;`（旧令牌因 `token_version` 已递增，仍不可用，需重新登录）。

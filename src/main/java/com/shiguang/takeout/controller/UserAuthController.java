@@ -60,6 +60,32 @@ public class UserAuthController {
     }
 
     /**
+     * 根据 id 查询用户（REST 风格：路径参数）
+     *
+     * 请求示例：GET /user/1   →  id = 1
+     *
+     * 写一个查询接口，标准分层是这样的：
+     *   ① Mapper 接口   UserMapper.getById(Long id)        —— 项目里已有
+     *   ② SQL 映射      UserMapper.xml 的 <select id="getById">  —— 项目里已有
+     *   ③ Service       UserAuthService.getById(Long id)   —— 项目里已有
+     *   ④ Controller    ↓ 就是下面这个方法，把上面三步暴露成 HTTP 接口
+     *
+     * 所以这里只需要加一层 Controller，底层直接复用。
+     * 注意：这个接口需要带令牌（不在 excludePathPatterns 里）。
+     */
+    @GetMapping("/{id}")
+    public Result<User> getById(@PathVariable Long id) {
+        if (id == null || id <= 0) {
+            return Result.error("用户 id 不正确");
+        }
+        User user = userAuthService.getById(id);
+        if (user == null) {
+            return Result.error("用户不存在");
+        }
+        return Result.success(user);
+    }
+
+    /**
      * 退出登录（练习 3）
      *
      * 和原来的管理端 /admin/logout 不同：这里不是「什么都不做」，

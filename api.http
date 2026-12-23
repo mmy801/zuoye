@@ -15,6 +15,7 @@
 # 登录成功后把返回的 token 粘到这里（很长的一串，以 eyJ 开头）
 @adminToken = 请替换成登录返回的token
 @userToken = 请替换成用户登录返回的token
+@managerToken = 请替换成 manager 登录返回的token（用于一键封号验证）
 
 
 ### 1. 管理端登录 —— 账号密码正确
@@ -284,3 +285,42 @@ Content-Type: application/json
   "username": "admin",
   "password": "654321"
 }
+
+
+### 30. 先查一下启用中的员工，确认 manager 的 id（默认 id=2）
+# 期望：code=200，返回 admin / manager 等启用账号
+GET {{host}}/admin/employees?status=1
+token: {{adminToken}}
+
+### 31. 【一键封号】封禁 manager（id=2）
+# 期望：code=200，msg=封号成功，该账号已禁用且旧令牌立即失效
+# 动作：employee.status = 0，token_version +1
+PUT {{host}}/admin/employee/2/ban
+token: {{adminToken}}
+
+### 32. 验证一：被封账号再用旧令牌访问 /admin/info
+# 期望：code=400，登录已失效（令牌里的 ver 已落后于数据库）
+# 说明：先用 manager 账号登录拿到令牌，再执行第 31 条封号，然后点这条
+GET {{host}}/admin/info
+token: {{managerToken}}
+
+### 33. 验证二：被封账号尝试重新登录
+# 期望：code=4001，msg=该账号已被禁用，请联系管理员
+POST {{host}}/admin/login
+Content-Type: application/json
+
+{
+  "username": "manager",
+  "password": "123456"
+}
+
+### 34. 保护校验：封当前登录的自己（id=1）
+# 期望：code=4001，msg=不能封禁当前登录的账号
+# 说明：另外若操作人去封别的 ADMIN 账号，会提示「超级管理员账号不可封禁」
+PUT {{host}}/admin/employee/1/ban
+token: {{adminToken}}
+
+### 35. 保护校验：重复封同一个账号
+# 期望：code=4001，msg=该账号已处于封禁状态
+PUT {{host}}/admin/employee/2/ban
+token: {{adminToken}}

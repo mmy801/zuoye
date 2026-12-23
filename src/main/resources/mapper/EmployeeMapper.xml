@@ -51,4 +51,30 @@
         where username = #{username}
         <if test="excludeId != null">and id != #{excludeId}</if>
     </select>
+
+    <!--
+      多条件动态查询：姓名 + 状态
+      <where> 有两个作用：
+        1. 只有在 <if> 成立、有 SQL 片段时才生成 where 关键字
+        2. 自动去掉开头多余的 and，不用自己写 where 1=1
+      所以四种组合都能正确工作：
+        都传 → where name like ... and status = ...
+        只传姓名 → where name like ...
+        只传状态 → where status = ...
+        都不传 → 没有 where，查全部
+      注意 select 里不查 password，避免把密码哈希带到前端。
+    -->
+    <select id="queryByNameAndStatus" resultType="com.shiguang.takeout.entity.Employee">
+        select id, username, name, phone, role, status, create_time, update_time
+        from employee
+        <where>
+            <if test="name != null and name != ''">
+                and name like concat('%', #{name}, '%')
+            </if>
+            <if test="status != null">
+                and status = #{status}
+            </if>
+        </where>
+        order by id
+    </select>
 </mapper>
